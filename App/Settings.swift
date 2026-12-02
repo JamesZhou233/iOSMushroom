@@ -6,7 +6,7 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
     case simplified = "zh-Hans", traditional = "zh-Hant", cantonese = "yue-Hant", english = "en"
 
     var id: String { rawValue }
-    var name: String { text("简体中文", "繁體中文", "粵語", "English") }
+    var name: String { text("简体中文", "繁體中文", "廣東話", "English") }
 
     static var initial: DisplayLanguage {
         let tag = Locale.preferredLanguages.first ?? "en"
