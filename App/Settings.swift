@@ -158,29 +158,53 @@ struct DevicePanels: View {
         }
 
             GroupBox(t("本机负载预设", "本機負載預設", "呢部機嘅負載預設", "Device presets")) {
-                VStack(alignment: .leading, spacing: 8) {
+                let names = [t("低", "低", "低", "Low"),
+                             t("中", "中", "中", "Medium"),
+                             t("高", "高", "高", "High")]
+                let lights: [Color] = [.green, .yellow, .red]
+
+                HStack(spacing: 6) {
                     ForEach(hardware.presets.indices, id: \.self) { index in
                         let preset = hardware.presets[index]
-                        let names = [t("低", "低", "低", "Low"), t("中", "中", "中", "Medium"), t("高", "高", "高", "High")]
+                        let counts = t(
+                            "\(preset.iterations) 次 · \(preset.samples) 组",
+                            "\(preset.iterations) 次 · \(preset.samples) 組",
+                            "\(preset.iterations) 次 · \(preset.samples) 組",
+                            "\(preset.iterations) it. · \(preset.samples) sets"
+                        )
                         Button {
                             apply(preset)
                         } label: {
-                            LabeledContent(index == 1
-                                ? t("中（推荐）", "中（建議）", "中（建議）", "Medium (recommended)")
-                                : names[index],
-                                value: t(
-                                    "\(preset.iterations) 次 · \(preset.samples) 组",
-                                    "\(preset.iterations) 次 · \(preset.samples) 組",
-                                    "\(preset.iterations) 次 · \(preset.samples) 組",
-                                    "\(preset.iterations) iterations · \(preset.samples) sets"
-                                ))
+                            VStack(spacing: 5) {
+                                HStack(spacing: 4) {
+                                    Circle()
+                                        .fill(lights[index])
+                                        .frame(width: 8, height: 8)
+                                        .accessibilityHidden(true)
+                                    Text(names[index]).font(.subheadline.weight(.semibold))
+                                        .lineLimit(1)
+                                        .minimumScaleFactor(0.75)
+                                }
+                                Text(counts)
+                                    .font(.caption2.monospacedDigit())
+                                    .foregroundStyle(.secondary)
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.7)
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .padding(.horizontal, 3)
+                            .background(.background, in: RoundedRectangle(cornerRadius: 12))
+                            .contentShape(RoundedRectangle(cornerRadius: 12))
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(names[index])
+                        .accessibilityValue(counts)
+                        .accessibilityHint(index == 1
+                            ? t("推荐档位", "建議檔位", "建議檔位", "Recommended preset")
+                            : "")
                     }
                 }
-                .font(.subheadline)
             }
-            .buttonStyle(.borderless)
-            .accessibilityElement(children: .contain)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {
