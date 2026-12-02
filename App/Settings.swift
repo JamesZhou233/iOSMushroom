@@ -150,7 +150,7 @@ struct DevicePanels: View {
                 LabeledContent("CPU / SoC", value: hardware.chip.map { "Apple " + $0 } ?? t("未知", "未知", "未能識別", "Unknown"))
                 LabeledContent(t("统一内存（系统可见）", "統一記憶體（系統可見）", "統一記憶體（系統可見）", "Unified memory (system-visible)"),
                                value: hardware.memory.map { $0.formatted(.number.precision(.fractionLength(1))) + " GiB" } ?? "—")
-                LabeledContent(t("电量（系统接口）", "電量（系統介面）", "電量（系統讀數）", "Battery (iOS API)"),
+                LabeledContent(t("电量", "電量", "電量", "Battery"),
                                value: batteryLevel >= 0 ? Double(batteryLevel).formatted(.percent.precision(.fractionLength(0))) : "—")
             LabeledContent(t("供电状态", "供電狀態", "供電狀態", "Power state"), value: powerState)
                 }
