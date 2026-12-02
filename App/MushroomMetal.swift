@@ -73,7 +73,7 @@ struct BenchmarkView: View {
                 metric(t("热状态", "熱狀態", "熱狀態", "Thermal"), renderer.thermalLabel(language))
             }
             LoadField(label: t("分形迭代 i", "碎形迭代 i", "分形迭代 i", "Fractal iterations i"), language: language, value: $renderer.iterations, range: 1...64)
-            LoadField(label: t("差分采样组数", "差分取樣組數", "差分取樣組數", "Difference sample sets"), language: language, value: $renderer.samples, range: 1...128)
+            LoadField(label: t("差分采样组数", "差分取樣組數", "差分取樣組數", "Difference sample sets"), language: language, value: $renderer.samples, range: 1...128, sliderMaximum: 4)
             Button {
                 if renderer.running { renderer.stop() } else { renderer.start() }
             } label: {
@@ -85,6 +85,12 @@ struct BenchmarkView: View {
             .buttonStyle(.borderedProminent)
             .tint(renderer.running ? .red : .accentColor)
             .disabled(!renderer.running && !renderer.canStart)
+            if let csv = renderer.csvURL, !renderer.running {
+                ShareLink(item: csv) {
+                    Label(t("导出运行 CSV", "匯出測試 CSV", "匯出今次 CSV", "Export run CSV"),
+                          systemImage: "square.and.arrow.up")
+                }
+            }
             if let message = renderer.message {
                 Text(message.text(language)).font(.footnote).foregroundStyle(.secondary)
             }
@@ -106,6 +112,7 @@ private struct LoadField: View {
     let language: DisplayLanguage
     @Binding var value: Int
     let range: ClosedRange<Int>
+    var sliderMaximum: Int? = nil
     @State private var input = ""
     @FocusState private var editing: Bool
 
@@ -114,12 +121,12 @@ private struct LoadField: View {
             VStack(alignment: .leading) {
                 Text(label).font(.subheadline)
                 Slider(value: Binding(
-                    get: { Double(value) },
+                    get: { Double(min(value, sliderMaximum ?? range.upperBound)) },
                     set: { newValue in
                         value = Int(newValue)
                         input = String(value)
                     }
-                ), in: Double(range.lowerBound)...Double(range.upperBound), step: 1)
+                ), in: Double(range.lowerBound)...Double(sliderMaximum ?? range.upperBound), step: 1)
                 .accessibilityLabel(label)
             }
             TextField(label, text: $input)
@@ -174,14 +181,14 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         var samples: UInt32
     }
 
-    @Published var iterations = 5
+    @Published var iterations = 4
     @Published var samples = 1
     @Published private(set) var running = false
     @Published private(set) var fps: Double?
     @Published private(set) var gpuMS: Double?
     @Published private(set) var thermal = ProcessInfo.processInfo.thermalState
     enum Status {
-        case setup(String), stopped(String?), thermal
+        case setup(String), stopped(String?), thermal, csv
 
         func text(_ language: DisplayLanguage) -> String {
             let t = language.text
@@ -191,6 +198,8 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
             case let .stopped(detail):
                 let label = t("GPU 已停止", "GPU 已停止", "GPU 停咗", "GPU stopped")
                 return detail.map { label + " · " + $0 } ?? label
+            case .csv:
+                return t("无法写入 CSV。", "無法寫入 CSV。", "寫唔到 CSV。", "Could not write CSV.")
             case .thermal:
                 return t("因高温暂停。降温后可手动恢复。", "因高溫暫停。降溫後可手動恢復。", "太熱所以停咗。凍返就可以手動再跑。", "Paused due to heat. Resume manually after cooling.")
             }
@@ -215,9 +224,20 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
     private var frames = 0
     private var gpuFrames = 0
     private var gpuTotal = 0.0
+    @Published private(set) var csvURL: URL?
+    private var csvFile: FileHandle?
+    private var csvTimer: Timer?
+    private var csvWindowStart = 0.0
+    private var csvFrames = 0
+    private var previousFrame: Double?
+    private var frameIntervalMS: Double?
+    private var lastGPUFrameMS: Double?
+    private var csvEvent = ""
+    private let csvDate = ISO8601DateFormatter()
 
     override init() {
         super.init()
+        csvDate.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         observer = NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification,
             object: nil, queue: .main
@@ -228,6 +248,8 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
 
     deinit {
         if let observer { NotificationCenter.default.removeObserver(observer) }
+        csvTimer?.invalidate()
+        try? csvFile?.close()
     }
 
     func thermalLabel(_ language: DisplayLanguage) -> String {
@@ -280,6 +302,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
 
     func setActive(_ active: Bool) {
         self.active = active
+        if active { UIDevice.current.isBatteryMonitoringEnabled = true }
         if !active { stop() }
         checkThermal()
     }
@@ -292,12 +315,23 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         resetWindow(at: startTime)
         message = nil
         running = true
+        startCSV()
         view?.isPaused = false
     }
 
-    func stop() {
+    func stop() { stop(reason: "stopped") }
+
+    private func stop(reason: String) {
         view?.isPaused = true
-        if running { generation += 1 }
+        if running {
+            generation += 1
+            csvEvent = reason
+            sampleCSV(reschedule: false)
+        }
+        csvTimer?.invalidate()
+        csvTimer = nil
+        try? csvFile?.close()
+        csvFile = nil
         running = false
         fps = nil
         gpuMS = nil
@@ -306,9 +340,85 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
     private func checkThermal() {
         thermal = ProcessInfo.processInfo.thermalState
         if !thermalAllowsRendering && running {
-            stop()
+            stop(reason: "thermal_pause")
             message = .thermal
         }
+    }
+
+    private func startCSV() {
+        csvWindowStart = CACurrentMediaTime()
+        csvFrames = 0
+        previousFrame = nil
+        frameIntervalMS = nil
+        lastGPUFrameMS = nil
+        let id = UUID().uuidString
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("MushroomMetal-\(id).csv")
+        do {
+            let header = "timestamp_utc,elapsed_s,fps,frame_interval_ms,gpu_frame_ms,thermal_state,temperature_c,battery_percent,iterations,difference_sample_sets,completed_frames,event\n"
+            try Data(header.utf8).write(to: url)
+            csvFile = try FileHandle(forWritingTo: url)
+            try csvFile?.seekToEnd()
+            csvURL = url
+            csvEvent = "started"
+            sampleCSV()
+        } catch {
+            message = .csv
+        }
+    }
+
+    private func sampleCSV(reschedule: Bool = true) {
+        guard let csvFile else { return }
+        let now = CACurrentMediaTime()
+        let elapsed = now - csvWindowStart
+        let frameRate = csvEvent == "started" || elapsed < 0.05 ? nil : Double(csvFrames) / elapsed
+        let battery = UIDevice.current.batteryLevel
+        let heat: String
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: heat = "nominal"
+        case .fair: heat = "fair"
+        case .serious: heat = "serious"
+        case .critical: heat = "critical"
+        @unknown default: heat = "unknown"
+        }
+
+        func number(_ value: Double?) -> String {
+            guard let value else { return "" }
+            return String(format: "%.3f", locale: Locale(identifier: "en_US_POSIX"), value)
+        }
+
+        let columns = [
+            csvDate.string(from: Date()), number(now - startTime), number(frameRate),
+            number(csvFrames > 0 ? frameIntervalMS : nil),
+            number(csvFrames > 0 ? lastGPUFrameMS : nil), heat, "",
+            battery >= 0 ? number(Double(battery) * 100) : "",
+            String(iterations), String(samples), String(csvFrames), csvEvent
+        ]
+        do {
+            try csvFile.write(contentsOf: Data((columns.joined(separator: ",") + "\n").utf8))
+        } catch {
+            self.csvFile = nil
+            try? csvFile.close()
+            message = .csv
+            return
+        }
+        csvWindowStart = now
+        csvFrames = 0
+        csvEvent = ""
+        guard reschedule else { return }
+        let load = (lastGPUFrameMS ?? 0) * (frameRate ?? 0) / 1000
+        let interval: TimeInterval
+        if heat == "serious" || heat == "critical" || load >= 0.8 || (frameRate ?? 60) < 15 {
+            interval = 0.5
+        } else if load >= 0.4 {
+            interval = 1
+        } else {
+            interval = 1.8
+        }
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.sampleCSV() }
+        }
+        csvTimer = timer
+        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func resetWindow(at time: Double) {
@@ -364,11 +474,15 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         inFlight = false
         guard generation == self.generation, running else { return }
         guard completed else {
-            stop()
+            stop(reason: "gpu_error")
             message = .stopped(error)
             return
         }
         frames += 1
+        csvFrames += 1
+        frameIntervalMS = previousFrame.map { (now - $0) * 1000 }
+        previousFrame = now
+        lastGPUFrameMS = gpuDuration > 0 ? gpuDuration * 1000 : nil
         if gpuDuration > 0 {
             gpuFrames += 1
             gpuTotal += gpuDuration

@@ -57,11 +57,11 @@ struct HardwareProfile {
         device = spec?.name ?? UIDevice.current.model
         chip = spec?.chip
         let tier = spec?.tier ?? 0
-        let memoryBonus = memory.map { $0 >= 10 ? 4 : 0 } ?? 0
         presets = [
-            LoadPreset(iterations: 3 + tier, samples: 1),
-            LoadPreset(iterations: 5 + 2 * tier, samples: 3 + 3 * tier),
-            LoadPreset(iterations: 8 + 4 * tier, samples: 8 + 8 * tier + memoryBonus)
+            LoadPreset(iterations: tier >= 5 ? 4 : 3, samples: 1),
+            LoadPreset(iterations: tier >= 5 ? 5 : 4, samples: 1),
+            LoadPreset(iterations: tier >= 7 ? 7 : tier >= 3 ? 6 : 5,
+                       samples: tier >= 3 ? 2 : 1)
         ]
     }
 
@@ -177,7 +177,7 @@ struct BenchmarkSettings: View {
                 } header: {
                     Text(t("本机负载预设", "本機負載預設", "呢部機嘅負載預設", "Device presets"))
                 } footer: {
-                    Text(t("基于芯片、屏幕尺寸和内存分档，点击应用两个参数。", "依晶片、螢幕尺寸和記憶體分級，點選套用兩項參數。", "按晶片、螢幕大小同記憶體分級，撳一下就會套用兩個參數。", "Tuned by chip, display size and memory. Tap to apply both values."))
+                    Text(t("基于芯片和屏幕尺寸分档，点击应用两个参数。", "依晶片和螢幕尺寸分級，點選套用兩項參數。", "按晶片同螢幕大小分級，撳一下就會套用兩個參數。", "Tuned by chip and display size. Tap to apply both values."))
                 }
 
                 Section {
@@ -214,13 +214,11 @@ struct BenchmarkSettings: View {
                 Text(t("设备可能进一步发热或降频。系统仍可能暂停或关闭设备。", "裝置可能進一步升溫或降頻。系統仍可能暫停運作或關閉裝置。", "部機可能會再熱啲或者降頻，系統仲係可以暫停運作或者熄機。", "The device may heat up further or throttle. The system can still suspend or shut down the device."))
             }
             .onAppear {
-                UIDevice.current.isBatteryMonitoringEnabled = true
                 refreshBattery()
             }
             .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in refreshBattery() }
             .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in refreshBattery() }
         }
-        .onDisappear { UIDevice.current.isBatteryMonitoringEnabled = false }
     }
 
     private var powerState: String {
