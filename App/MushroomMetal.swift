@@ -53,7 +53,7 @@ struct BenchmarkView: View {
 
     private var header: some View {
         HStack {
-            Text("MushroomMetal")
+            Text(language.text("毒蘑菇测试", "毒蘑菇測試", "毒蘑菇測試", "Toxic Mushroom Test"))
                 .font(.title2.weight(.heavy))
                 .accessibilityAddTraits(.isHeader)
             Spacer()
