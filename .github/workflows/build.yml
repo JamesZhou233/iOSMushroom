@@ -1,0 +1,59 @@
+name: iOS ARM64 Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify Xcode and Metal
+        shell: bash
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          if ! xcrun --sdk iphoneos metal --version; then
+            xcodebuild -downloadComponent MetalToolchain
+            xcrun --sdk iphoneos metal --version
+          fi
+      - name: Build unsigned Release for real devices
+        shell: bash
+        run: |
+          set -o pipefail
+          xcodebuild -project MushroomMetal.xcodeproj -scheme MushroomMetal \
+            -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee build.log
+      - name: Verify and package IPA
+        shell: bash
+        run: |
+          app="$PWD/build/Build/Products/Release-iphoneos/MushroomMetal.app"
+          test "$(xcrun lipo -archs "$app/MushroomMetal")" = arm64
+          test -s "$app/default.metallib"
+          if codesign -dv "$app" >/dev/null 2>&1; then
+            echo "Expected an unsigned application"
+            exit 1
+          fi
+          mkdir -p dist/Payload
+          ditto "$app" dist/Payload/MushroomMetal.app
+          cd dist
+          /usr/bin/zip -qry MushroomMetal-unsigned-arm64.ipa Payload
+          /usr/bin/unzip -tq MushroomMetal-unsigned-arm64.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MushroomMetal-unsigned-arm64
+          path: dist/MushroomMetal-unsigned-arm64.ipa
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: xcodebuild-log
+          path: build.log
+          if-no-files-found: ignore
