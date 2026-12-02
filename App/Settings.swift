@@ -130,10 +130,75 @@ struct HardwareProfile {
     }()
 }
 
+struct PresetButtons: View {
+    let language: DisplayLanguage
+    let hardware: HardwareProfile
+    let iterations: Int
+    let samples: Int
+    let apply: (LoadPreset) -> Void
+
+    var body: some View {
+        let t = language.text
+        VStack(alignment: .leading, spacing: 10) {
+            let names = [t("低", "低", "低", "Low"),
+                         t("中", "中", "中", "Medium"),
+                         t("高", "高", "高", "High")]
+            let lights: [Color] = [.green, .yellow, .red]
+
+            Text(t("本机负载预设", "本機負載預設", "呢部機嘅負載預設", "Device presets"))
+                .font(.headline)
+            HStack(spacing: 12) {
+                ForEach(hardware.presets.indices, id: \.self) { index in
+                    let preset = hardware.presets[index]
+                    let selected = preset.iterations == iterations && preset.samples == samples
+                    let shape = RoundedRectangle(cornerRadius: 15)
+                    let counts = t(
+                        "\(preset.iterations) 次 · \(preset.samples) 组",
+                        "\(preset.iterations) 次 · \(preset.samples) 組",
+                        "\(preset.iterations) 次 · \(preset.samples) 組",
+                        "\(preset.iterations) it. · \(preset.samples) sets"
+                    )
+                    Button {
+                        apply(preset)
+                    } label: {
+                        VStack(spacing: 5) {
+                            HStack(spacing: 4) {
+                                Circle()
+                                    .fill(lights[index])
+                                    .frame(width: 8, height: 8)
+                                    .accessibilityHidden(true)
+                                Text(names[index]).font(.subheadline.weight(.semibold))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.75)
+                            }
+                            Text(counts)
+                                .font(.caption2.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.7)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 63)
+                        .padding(.horizontal, 3)
+                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: shape)
+                        .overlay { shape.strokeBorder(lights[index].opacity(selected ? 1 : 0.45), lineWidth: selected ? 2 : 1) }
+                        .contentShape(shape)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(names[index])
+                    .accessibilityAddTraits(selected ? .isSelected : [])
+                    .accessibilityValue(counts)
+                    .accessibilityHint(index == 1
+                        ? t("推荐档位", "建議檔位", "建議檔位", "Recommended preset")
+                        : "")
+                }
+            }
+        }
+    }
+}
+
 struct DevicePanels: View {
     let language: DisplayLanguage
     let hardware: HardwareProfile
-    let apply: (LoadPreset) -> Void
 
     @State private var batteryLevel: Float = -1
     @State private var batteryState: UIDevice.BatteryState = .unknown
@@ -157,54 +222,7 @@ struct DevicePanels: View {
                     .font(.subheadline)
         }
 
-            GroupBox(t("本机负载预设", "本機負載預設", "呢部機嘅負載預設", "Device presets")) {
-                let names = [t("低", "低", "低", "Low"),
-                             t("中", "中", "中", "Medium"),
-                             t("高", "高", "高", "High")]
-                let lights: [Color] = [.green, .yellow, .red]
 
-                HStack(spacing: 6) {
-                    ForEach(hardware.presets.indices, id: \.self) { index in
-                        let preset = hardware.presets[index]
-                        let counts = t(
-                            "\(preset.iterations) 次 · \(preset.samples) 组",
-                            "\(preset.iterations) 次 · \(preset.samples) 組",
-                            "\(preset.iterations) 次 · \(preset.samples) 組",
-                            "\(preset.iterations) it. · \(preset.samples) sets"
-                        )
-                        Button {
-                            apply(preset)
-                        } label: {
-                            VStack(spacing: 5) {
-                                HStack(spacing: 4) {
-                                    Circle()
-                                        .fill(lights[index])
-                                        .frame(width: 8, height: 8)
-                                        .accessibilityHidden(true)
-                                    Text(names[index]).font(.subheadline.weight(.semibold))
-                                        .lineLimit(1)
-                                        .minimumScaleFactor(0.75)
-                                }
-                                Text(counts)
-                                    .font(.caption2.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.7)
-                            }
-                            .frame(maxWidth: .infinity, minHeight: 54)
-                            .padding(.horizontal, 3)
-                            .background(.background, in: RoundedRectangle(cornerRadius: 12))
-                            .contentShape(RoundedRectangle(cornerRadius: 12))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(names[index])
-                        .accessibilityValue(counts)
-                        .accessibilityHint(index == 1
-                            ? t("推荐档位", "建議檔位", "建議檔位", "Recommended preset")
-                            : "")
-                    }
-                }
-            }
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             if phase == .active {

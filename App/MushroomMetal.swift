@@ -24,14 +24,21 @@ struct BenchmarkView: View {
                 let layout = wide
                     ? AnyLayout(HStackLayout(alignment: .top, spacing: 20))
                     : AnyLayout(VStackLayout(spacing: 16))
-                layout {
-                    preview(height: wide ? max(240, geometry.size.height - 32)
-                                        : max(220, geometry.size.height * 0.58))
-                    controls.frame(width: wide ? 280 : nil)
+                VStack(alignment: .leading, spacing: 16) {
+                    header
+                    layout {
+                        preview(height: wide ? max(240, geometry.size.height - 100)
+                                            : max(200, min(460, geometry.size.height * 0.43)))
+                        controls.frame(width: wide ? 320 : nil)
+                    }
                 }
-                .padding(16)
+                .frame(maxWidth: 1380)
+                .padding(.horizontal, 18)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity)
             }
         }
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
         .environment(\.locale, Locale(identifier: language.rawValue))
         .sheet(isPresented: $settingsOpen) {
             BenchmarkSettings(language: $language,
@@ -44,45 +51,65 @@ struct BenchmarkView: View {
         }
     }
 
+    private var header: some View {
+        HStack {
+            Text("MushroomMetal")
+                .font(.title2.weight(.heavy))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button { settingsOpen = true } label: {
+                Label(language.text("设置", "設定", "設定", "Settings"), systemImage: "gearshape")
+                    .labelStyle(.iconOnly)
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 44, height: 44)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 13))
+            }
+            .buttonStyle(.plain)
+        }
+    }
+
     private func preview(height: CGFloat) -> some View {
         MetalSurface(renderer: renderer)
             .frame(maxWidth: .infinity)
             .frame(height: height)
             .background(.black)
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .clipShape(RoundedRectangle(cornerRadius: 20))
+            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.12)) }
             .accessibilityLabel(language.text("GPU 分形渲染画面", "GPU 碎形算繪畫面", "GPU 分形畫面", "GPU fractal preview"))
     }
 
     private var controls: some View {
         let t = language.text
         return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Text("MushroomMetal").font(.title2.bold())
-                Spacer()
-                Button { settingsOpen = true } label: {
-                    Label(t("设置", "設定", "設定", "Settings"), systemImage: "gearshape")
-                        .labelStyle(.iconOnly)
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-            }
-            HStack {
+            HStack(spacing: 8) {
                 metric("FPS", renderer.fps.map { $0.formatted(.number.precision(.fractionLength(1))) } ?? "—")
                 metric(t("GPU 帧耗时", "GPU 單幀時間", "GPU 每幀時間", "GPU frame"), renderer.gpuMS.map { $0.formatted(.number.precision(.fractionLength(2))) + " ms" } ?? "—")
                 metric(t("热状态", "熱狀態", "熱狀態", "Thermal"), renderer.thermalLabel(language))
             }
-            LoadField(label: t("分形迭代 i", "碎形迭代 i", "分形迭代 i", "Fractal iterations i"), language: language, value: $renderer.iterations, range: 1...64)
-            LoadField(label: t("差分采样组数", "差分取樣組數", "差分取樣組數", "Difference sample sets"), language: language, value: $renderer.samples, range: 1...128, sliderMaximum: 4)
+            VStack(spacing: 10) {
+                LoadField(label: t("分形迭代 i", "碎形迭代 i", "分形迭代 i", "Fractal iterations i"), language: language, value: $renderer.iterations, range: 1...64)
+                LoadField(label: t("差分采样组数", "差分取樣組數", "差分取樣組數", "Difference sample sets"), language: language, value: $renderer.samples, range: 1...128, sliderMaximum: 4)
+            }
+            .padding(13)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
             Button {
                 if renderer.running { renderer.stop() } else { renderer.start() }
             } label: {
                 Text(renderer.running
                     ? t("立即停止渲染", "立即停止算繪", "即刻停低", "Stop rendering")
                     : t("开始渲染", "開始算繪", "開始跑", "Start rendering"))
-                    .frame(maxWidth: .infinity)
+                    .font(.headline)
+                    .frame(maxWidth: .infinity, minHeight: 30)
             }
             .buttonStyle(.borderedProminent)
+            .buttonBorderShape(.roundedRectangle(radius: 13))
             .tint(renderer.running ? .red : .accentColor)
             .disabled(!renderer.running && !renderer.canStart)
+            PresetButtons(language: language, hardware: hardware,
+                          iterations: renderer.iterations, samples: renderer.samples) { preset in
+                renderer.iterations = preset.iterations
+                renderer.samples = preset.samples
+            }
             if let csv = renderer.csvURL, !renderer.running {
                 ShareLink(item: csv) {
                     Label(t("导出运行 CSV", "匯出測試 CSV", "匯出今次 CSV", "Export run CSV"),
@@ -92,19 +119,21 @@ struct BenchmarkView: View {
             if let message = renderer.message {
                 Text(message.text(language)).font(.footnote).foregroundStyle(.secondary)
             }
-            DevicePanels(language: language, hardware: hardware) { preset in
-                renderer.iterations = preset.iterations
-                renderer.samples = preset.samples
-            }
+            DevicePanels(language: language, hardware: hardware)
         }
     }
 
     private func metric(_ label: String, _ value: String) -> some View {
         VStack(alignment: .leading) {
             Text(label).font(.caption).foregroundStyle(.secondary)
-            Text(value).font(.subheadline.monospacedDigit())
+            Text(value).font(.headline.monospacedDigit())
+                .lineLimit(1)
+                .minimumScaleFactor(0.68)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 11)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 13))
         .accessibilityElement(children: .combine)
     }
 }
