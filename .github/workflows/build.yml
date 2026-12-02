@@ -37,6 +37,7 @@ jobs:
           app="$PWD/build/Build/Products/Release-iphoneos/MushroomMetal.app"
           test "$(xcrun lipo -archs "$app/MushroomMetal")" = arm64
           test -s "$app/default.metallib"
+          cmp App/Fractal.metal "$app/Fractal.metal.txt"
           if codesign -dv "$app" >/dev/null 2>&1; then
             echo "Expected an unsigned application"
             exit 1

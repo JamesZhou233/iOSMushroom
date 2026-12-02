@@ -13,6 +13,9 @@ struct MushroomMetalApp: App {
 struct BenchmarkView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var renderer = Renderer()
+    @AppStorage("displayLanguage") private var language = DisplayLanguage.initial
+    @State private var settingsOpen = false
+    @State private var hardware = HardwareProfile()
 
     var body: some View {
         GeometryReader { geometry in
@@ -29,6 +32,15 @@ struct BenchmarkView: View {
                 .padding(16)
             }
         }
+        .environment(\.locale, Locale(identifier: language.rawValue))
+        .sheet(isPresented: $settingsOpen) {
+            BenchmarkSettings(language: $language,
+                              continueWhenHot: $renderer.continueWhenHot,
+                              hardware: hardware) { preset in
+                renderer.iterations = preset.iterations
+                renderer.samples = preset.samples
+            }
+        }
         .onChange(of: scenePhase, initial: true) { _, phase in
             renderer.setActive(phase == .active)
         }
@@ -40,30 +52,41 @@ struct BenchmarkView: View {
             .frame(height: height)
             .background(.black)
             .clipShape(RoundedRectangle(cornerRadius: 14))
-            .accessibilityLabel("GPU 分形渲染画面")
+            .accessibilityLabel(language.text("GPU 分形渲染画面", "GPU 碎形算繪畫面", "GPU 分形畫面", "GPU fractal preview"))
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("MushroomMetal").font(.title2.bold())
+        let t = language.text
+        return VStack(alignment: .leading, spacing: 14) {
+            HStack {
+                Text("MushroomMetal").font(.title2.bold())
+                Spacer()
+                Button { settingsOpen = true } label: {
+                    Label(t("设置", "設定", "設定", "Settings"), systemImage: "gearshape")
+                        .labelStyle(.iconOnly)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            }
             HStack {
                 metric("FPS", renderer.fps.map { $0.formatted(.number.precision(.fractionLength(1))) } ?? "—")
-                metric("GPU 帧耗时", renderer.gpuMS.map { $0.formatted(.number.precision(.fractionLength(2))) + " ms" } ?? "—")
-                metric("热状态", renderer.thermalLabel)
+                metric(t("GPU 帧耗时", "GPU 單幀時間", "GPU 每幀時間", "GPU frame"), renderer.gpuMS.map { $0.formatted(.number.precision(.fractionLength(2))) + " ms" } ?? "—")
+                metric(t("热状态", "熱狀態", "熱狀態", "Thermal"), renderer.thermalLabel(language))
             }
-            LoadField(label: "分形迭代 i", value: $renderer.iterations, range: 1...64)
-            LoadField(label: "差分采样组数", value: $renderer.samples, range: 1...128)
+            LoadField(label: t("分形迭代 i", "碎形迭代 i", "分形迭代 i", "Fractal iterations i"), language: language, value: $renderer.iterations, range: 1...64)
+            LoadField(label: t("差分采样组数", "差分取樣組數", "差分取樣組數", "Difference sample sets"), language: language, value: $renderer.samples, range: 1...128)
             Button {
                 if renderer.running { renderer.stop() } else { renderer.start() }
             } label: {
-                Text(renderer.running ? "立即停止渲染" : "开始渲染")
+                Text(renderer.running
+                    ? t("立即停止渲染", "立即停止算繪", "即刻停低", "Stop rendering")
+                    : t("开始渲染", "開始算繪", "開始跑", "Start rendering"))
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
             .tint(renderer.running ? .red : .accentColor)
             .disabled(!renderer.running && !renderer.canStart)
             if let message = renderer.message {
-                Text(message).font(.footnote).foregroundStyle(.secondary)
+                Text(message.text(language)).font(.footnote).foregroundStyle(.secondary)
             }
         }
     }
@@ -80,6 +103,7 @@ struct BenchmarkView: View {
 
 private struct LoadField: View {
     let label: String
+    let language: DisplayLanguage
     @Binding var value: Int
     let range: ClosedRange<Int>
     @State private var input = ""
@@ -100,7 +124,7 @@ private struct LoadField: View {
             }
             TextField(label, text: $input)
                 .labelsHidden()
-                .accessibilityLabel(label + "数字输入")
+                .accessibilityLabel(label + language.text("数字输入", "數字輸入", "輸入數字", " number entry"))
                 .keyboardType(.numberPad)
                 .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.trailing)
@@ -110,11 +134,14 @@ private struct LoadField: View {
                 .onChange(of: input) { _, str in
                     if let number = Int(str), range.contains(number) { value = number }
                 }
+                .onChange(of: value) { _, number in
+                    if !editing { input = String(number) }
+                }
                 .onChange(of: editing) { _, focused in
                     if !focused { input = String(value) }
                 }
             if editing {
-                Button("完成") { editing = false }
+                Button(language.text("完成", "完成", "完成", "Done")) { editing = false }
                     .font(.footnote)
             }
         }
@@ -153,7 +180,27 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
     @Published private(set) var fps: Double?
     @Published private(set) var gpuMS: Double?
     @Published private(set) var thermal = ProcessInfo.processInfo.thermalState
-    @Published private(set) var message: String?
+    enum Status {
+        case setup(String), stopped(String?), thermal
+
+        func text(_ language: DisplayLanguage) -> String {
+            let t = language.text
+            switch self {
+            case let .setup(detail):
+                return t("Metal 初始化失败", "Metal 初始化失敗", "開唔到 Metal", "Metal setup failed") + " · " + detail
+            case let .stopped(detail):
+                let label = t("GPU 已停止", "GPU 已停止", "GPU 停咗", "GPU stopped")
+                return detail.map { label + " · " + $0 } ?? label
+            case .thermal:
+                return t("因高温暂停。降温后可手动恢复。", "因高溫暫停。降溫後可手動恢復。", "太熱所以停咗。凍返就可以手動再跑。", "Paused due to heat. Resume manually after cooling.")
+            }
+        }
+    }
+
+    @Published private(set) var message: Status?
+    @Published var continueWhenHot = false {
+        didSet { checkThermal() }
+    }
 
     private weak var view: MTKView?
     private var queue: MTLCommandQueue?
@@ -183,17 +230,24 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         if let observer { NotificationCenter.default.removeObserver(observer) }
     }
 
-    var thermalLabel: String {
+    func thermalLabel(_ language: DisplayLanguage) -> String {
+        let t = language.text
         switch thermal {
-        case .nominal: "正常"
-        case .fair: "升温"
-        case .serious: "严重"
-        case .critical: "临界"
-        @unknown default: "未知"
+        case .nominal: return t("正常", "正常", "正常", "Normal")
+        case .fair: return t("升温", "升溫", "暖咗", "Elevated")
+        case .serious: return t("严重", "嚴重", "好熱", "Serious")
+        case .critical: return t("临界", "臨界", "熱到臨界", "Critical")
+        @unknown default: return t("未知", "未知", "未知", "Unknown")
         }
     }
 
-    private var thermalAllowsRendering: Bool { thermal == .nominal || thermal == .fair }
+    private var thermalAllowsRendering: Bool {
+        switch thermal {
+        case .nominal, .fair: return true
+        case .serious, .critical: return continueWhenHot
+        @unknown default: return false
+        }
+    }
     var canStart: Bool { active && thermalAllowsRendering && ready }
 
     func attach(_ view: MTKView) {
@@ -218,7 +272,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         } catch {
             let description = error.localizedDescription
             DispatchQueue.main.async { [weak self] in
-                self?.message = "Metal 初始化失败：\(description)"
+                self?.message = .setup(description)
             }
         }
         view.isPaused = !running
@@ -253,7 +307,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         thermal = ProcessInfo.processInfo.thermalState
         if !thermalAllowsRendering && running {
             stop()
-            message = "系统热状态已触发暂停。降温后可手动恢复。"
+            message = .thermal
         }
     }
 
@@ -311,7 +365,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         guard generation == self.generation, running else { return }
         guard completed else {
             stop()
-            message = "GPU 已停止：\(error ?? "命令执行失败")"
+            message = .stopped(error)
             return
         }
         frames += 1

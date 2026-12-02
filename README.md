@@ -16,3 +16,9 @@
 ## 构建
 
 在 Xcode 中打开 MushroomMetal.xcodeproj。仓库的 iOS ARM64 Release 工作流在 main 推送时执行，也支持在 Actions 手动运行。成功后从该次运行的 Artifacts 下载 MushroomMetal-unsigned-arm64，ZIP 内含未签名 IPA，需要重新签名后安装。xcodebuild-log 包含编译日志。
+
+## 设备与设置
+
+设置页显示硬件型号、标识、CPU / SoC、系统可见统一内存、电池电量与供电状态。电池数据来自 UIKit。设备机型映射依据 [Apple 的 iPad 识别资料](https://support.apple.com/en-us/108043)、[AppleDB](https://appledb.dev/device-selection/iPads.html) 和 DeviceKit 的硬件标识。无法识别的设备仍可测试，并使用保守预设。
+
+低、中、高预设以芯片等级和屏幕尺寸分档，额外内存会调整高档。中档是推荐起点，预设是经验值。设置页还提供当前构建所用的 Metal 源码和四种显示语言。热状态覆盖默认关闭，确认后仅在本次运行期间生效。退到后台仍会暂停。
