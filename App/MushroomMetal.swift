@@ -423,7 +423,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         let id = UUID().uuidString
         let url = FileManager.default.temporaryDirectory.appendingPathComponent("MushroomMetal-\(id).csv")
         do {
-            let header = "timestamp_utc,elapsed_s,fps,frame_interval_ms,gpu_frame_ms,thermal_state,temperature_c,battery_percent,iterations,difference_sample_sets,completed_frames,event\n"
+            let header = "timestamp_utc,elapsed_s,fps,frame_interval_ms,gpu_frame_ms,thermal_state,battery_percent,iterations,difference_sample_sets,completed_frames,event\n"
             try Data(header.utf8).write(to: url)
             csvFile = try FileHandle(forWritingTo: url)
             try csvFile?.seekToEnd()
@@ -458,7 +458,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         let columns = [
             csvDate.string(from: Date()), number(now - startTime), number(frameRate),
             number(csvFrames > 0 ? frameIntervalMS : nil),
-            number(csvFrames > 0 ? lastGPUFrameMS : nil), heat, "",
+            number(csvFrames > 0 ? lastGPUFrameMS : nil), heat,
             battery >= 0 ? number(Double(battery) * 100) : "",
             String(iterations), String(samples), String(csvFrames), csvEvent
         ]
