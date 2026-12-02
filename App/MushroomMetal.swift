@@ -36,10 +36,8 @@ struct BenchmarkView: View {
         .sheet(isPresented: $settingsOpen) {
             BenchmarkSettings(language: $language,
                               continueWhenHot: $renderer.continueWhenHot,
-                              hardware: hardware) { preset in
-                renderer.iterations = preset.iterations
-                renderer.samples = preset.samples
-            }
+                              activeShader: renderer.activeShader,
+                              applyShader: renderer.applyShader)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
             renderer.setActive(phase == .active)
@@ -93,6 +91,10 @@ struct BenchmarkView: View {
             }
             if let message = renderer.message {
                 Text(message.text(language)).font(.footnote).foregroundStyle(.secondary)
+            }
+            DevicePanels(language: language, hardware: hardware) { preset in
+                renderer.iterations = preset.iterations
+                renderer.samples = preset.samples
             }
         }
     }
@@ -214,6 +216,9 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
     private weak var view: MTKView?
     private var queue: MTLCommandQueue?
     private var pipeline: MTLRenderPipelineState?
+    private var bundledPipeline: MTLRenderPipelineState?
+    private(set) var activeShader = ""
+    @Published private var compilingShader = false
     private var observer: NSObjectProtocol?
     @Published private var active = false
     @Published private var ready = false
@@ -270,7 +275,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
         @unknown default: return false
         }
     }
-    var canStart: Bool { active && thermalAllowsRendering && ready }
+    var canStart: Bool { active && thermalAllowsRendering && ready && !compilingShader }
 
     func attach(_ view: MTKView) {
         self.view = view
@@ -289,6 +294,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
             descriptor.fragmentFunction = fragment
             descriptor.colorAttachments[0].pixelFormat = view.colorPixelFormat
             pipeline = try device.makeRenderPipelineState(descriptor: descriptor)
+            bundledPipeline = pipeline
             self.queue = queue
             DispatchQueue.main.async { [weak self] in self?.ready = true }
         } catch {
@@ -298,6 +304,40 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
             }
         }
         view.isPaused = !running
+    }
+
+    enum ShaderError: LocalizedError {
+        case missingEntryPoints
+
+        var errorDescription: String? { "Metal: fullscreenVertex / fractalFragment required." }
+    }
+
+    func applyShader(_ source: String?) async throws {
+        guard !compilingShader, let view, let device = view.device, let bundledPipeline else {
+            throw CocoaError(.featureUnsupported)
+        }
+        compilingShader = true
+        defer { compilingShader = false }
+        if let source {
+            let options = MTLCompileOptions()
+            options.fastMathEnabled = false
+            let library = try await device.makeLibrary(source: source, options: options)
+            guard let vertex = library.makeFunction(name: "fullscreenVertex"),
+                  let fragment = library.makeFunction(name: "fractalFragment") else {
+                throw ShaderError.missingEntryPoints
+            }
+            let descriptor = MTLRenderPipelineDescriptor()
+            descriptor.vertexFunction = vertex
+            descriptor.fragmentFunction = fragment
+            descriptor.colorAttachments[0].pixelFormat = view.colorPixelFormat
+            let newPipeline = try await device.makeRenderPipelineState(descriptor: descriptor)
+            if running { stop(reason: "shader_changed") }
+            pipeline = newPipeline
+        } else {
+            if running { stop(reason: "shader_changed") }
+            pipeline = bundledPipeline
+        }
+        activeShader = source ?? ""
     }
 
     func setActive(_ active: Bool) {

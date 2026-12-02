@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import Combine
 
 enum DisplayLanguage: String, CaseIterable, Identifiable {
     case simplified = "zh-Hans", traditional = "zh-Hant", cantonese = "yue-Hant", english = "en"
@@ -129,39 +130,40 @@ struct HardwareProfile {
     }()
 }
 
-struct BenchmarkSettings: View {
-    @Environment(\.dismiss) private var dismiss
-    @Binding var language: DisplayLanguage
-    @Binding var continueWhenHot: Bool
+struct DevicePanels: View {
+    let language: DisplayLanguage
     let hardware: HardwareProfile
     let apply: (LoadPreset) -> Void
 
-    @State private var confirmOverride = false
     @State private var batteryLevel: Float = -1
     @State private var batteryState: UIDevice.BatteryState = .unknown
+    @Environment(\.scenePhase) private var scenePhase
+    private let timer = Timer.publish(every: 2, on: .main, in: .common).autoconnect()
 
     var body: some View {
         let t = language.text
-        NavigationStack {
-            Form {
-                Section(t("设备信息", "裝置資訊", "裝置資料", "Device")) {
-                    LabeledContent(t("机型", "機型", "機款", "Model"), value: hardware.device)
-                    LabeledContent(t("硬件标识", "硬體識別碼", "硬件識別碼", "Hardware ID"), value: hardware.identifier)
-                    LabeledContent("CPU / SoC", value: hardware.chip.map { "Apple " + $0 } ?? t("未知", "未知", "未能識別", "Unknown"))
-                    LabeledContent(t("统一内存（系统可见）", "統一記憶體（系統可見）", "統一記憶體（系統可見）", "Unified memory (system-visible)"),
-                                   value: hardware.memory.map { $0.formatted(.number.precision(.fractionLength(1))) + " GiB" } ?? "—")
-                    LabeledContent(t("电池电量", "電池電量", "電池電量", "Battery"),
-                                   value: batteryLevel >= 0 ? Double(batteryLevel).formatted(.percent.precision(.fractionLength(0))) : "—")
-                    LabeledContent(t("供电状态", "供電狀態", "供電狀態", "Power state"), value: powerState)
+        VStack(alignment: .leading, spacing: 12) {
+            GroupBox(t("设备信息", "裝置資訊", "裝置資料", "Device")) {
+                VStack(alignment: .leading, spacing: 9) {
+                LabeledContent(t("机型", "機型", "機款", "Model"), value: hardware.device)
+                LabeledContent(t("硬件标识", "硬體識別碼", "硬件識別碼", "Hardware ID"), value: hardware.identifier)
+                LabeledContent("CPU / SoC", value: hardware.chip.map { "Apple " + $0 } ?? t("未知", "未知", "未能識別", "Unknown"))
+                LabeledContent(t("统一内存（系统可见）", "統一記憶體（系統可見）", "統一記憶體（系統可見）", "Unified memory (system-visible)"),
+                               value: hardware.memory.map { $0.formatted(.number.precision(.fractionLength(1))) + " GiB" } ?? "—")
+                LabeledContent(t("电量（系统接口）", "電量（系統介面）", "電量（系統讀數）", "Battery (iOS API)"),
+                               value: batteryLevel >= 0 ? Double(batteryLevel).formatted(.percent.precision(.fractionLength(0))) : "—")
+            LabeledContent(t("供电状态", "供電狀態", "供電狀態", "Power state"), value: powerState)
                 }
+                    .font(.subheadline)
+        }
 
-                Section {
+            GroupBox(t("本机负载预设", "本機負載預設", "呢部機嘅負載預設", "Device presets")) {
+                VStack(alignment: .leading, spacing: 8) {
                     ForEach(hardware.presets.indices, id: \.self) { index in
                         let preset = hardware.presets[index]
                         let names = [t("低", "低", "低", "Low"), t("中", "中", "中", "Medium"), t("高", "高", "高", "High")]
                         Button {
                             apply(preset)
-                            dismiss()
                         } label: {
                             LabeledContent(index == 1
                                 ? t("中（推荐）", "中（建議）", "中（建議）", "Medium (recommended)")
@@ -174,51 +176,23 @@ struct BenchmarkSettings: View {
                                 ))
                         }
                     }
-                } header: {
-                    Text(t("本机负载预设", "本機負載預設", "呢部機嘅負載預設", "Device presets"))
-                } footer: {
-                    Text(t("基于芯片和屏幕尺寸分档，点击应用两个参数。", "依晶片和螢幕尺寸分級，點選套用兩項參數。", "按晶片同螢幕大小分級，撳一下就會套用兩個參數。", "Tuned by chip and display size. Tap to apply both values."))
                 }
-
-                Section {
-                    Toggle(t("临界热状态时继续渲染", "臨界熱狀態時繼續算繪", "熱到臨界都繼續跑", "Keep rendering at critical thermal state"),
-                           isOn: Binding(get: { continueWhenHot }, set: { enabled in
-                               if enabled { confirmOverride = true } else { continueWhenHot = false }
-                           }))
-                } header: {
-                    Text(t("热状态保护", "熱狀態保護", "過熱保護", "Thermal protection"))
-                } footer: {
-                    Text(t("默认在严重或临界状态暂停。允许继续仅对本次打开 App 生效。", "預設在嚴重或臨界狀態暫停。允許繼續只在本次開啟 App 有效。", "預設熱到嚴重或臨界就會暫停。繼續跑只會喺今次開 App 生效。", "Rendering pauses at serious or critical by default. The override applies until you quit the app."))
-                }
-
-                Section {
-                    Picker(t("显示语言", "顯示語言", "顯示語言", "Display language"), selection: $language) {
-                        ForEach(DisplayLanguage.allCases) { Text($0.name).tag($0) }
-                    }
-                    NavigationLink(t("查看 Metal 着色器源码", "檢視 Metal 著色器原始碼", "睇 Metal 著色器原始碼", "View Metal shader source")) {
-                        ShaderSourceView(language: language)
-                    }
-                }
+                .font(.subheadline)
             }
-            .navigationTitle(t("设置", "設定", "設定", "Settings"))
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(t("完成", "完成", "完成", "Done")) { dismiss() }
-                }
-            }
-            .confirmationDialog(t("允许高温下继续渲染？", "允許在高溫下繼續算繪？", "熱到臨界都照跑？", "Allow rendering at high thermal states?"), isPresented: $confirmOverride, titleVisibility: .visible) {
-                Button(t("允许继续", "允許繼續", "照跑", "Allow rendering"), role: .destructive) { continueWhenHot = true }
-                Button(t("取消", "取消", "取消", "Cancel"), role: .cancel) {}
-            } message: {
-                Text(t("设备可能进一步发热或降频。系统仍可能暂停或关闭设备。", "裝置可能進一步升溫或降頻。系統仍可能暫停運作或關閉裝置。", "部機可能會再熱啲或者降頻，系統仲係可以暫停運作或者熄機。", "The device may heat up further or throttle. The system can still suspend or shut down the device."))
-            }
-            .onAppear {
+            .buttonStyle(.borderless)
+            .accessibilityElement(children: .contain)
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            if phase == .active {
+                UIDevice.current.isBatteryMonitoringEnabled = true
                 refreshBattery()
             }
-            .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in refreshBattery() }
-            .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in refreshBattery() }
         }
+        .onReceive(timer) { _ in
+            if scenePhase == .active { refreshBattery() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in refreshBattery() }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in refreshBattery() }
     }
 
     private var powerState: String {
@@ -237,26 +211,133 @@ struct BenchmarkSettings: View {
     }
 }
 
-private struct ShaderSourceView: View {
-    let language: DisplayLanguage
-    private let source = Bundle.main.url(forResource: "Fractal", withExtension: "metal.txt")
-        .flatMap { try? String(contentsOf: $0, encoding: .utf8) }
+struct BenchmarkSettings: View {
+    @Environment(\.dismiss) private var dismiss
+    @Binding var language: DisplayLanguage
+    @Binding var continueWhenHot: Bool
+    let activeShader: String
+    let applyShader: (String?) async throws -> Void
+
+    @State private var confirmOverride = false
 
     var body: some View {
         let t = language.text
-        ScrollView([.vertical, .horizontal]) {
-            Text(source ?? t("源码不可用", "無法讀取原始碼", "睇唔到原始碼", "Shader source unavailable"))
-                .font(.system(.caption, design: .monospaced))
-                .textSelection(.enabled)
-                .padding()
+        NavigationStack {
+            Form {
+                Section {
+                    Toggle(t("临界热状态时继续渲染", "臨界熱狀態時繼續算繪", "熱到臨界都繼續跑", "Keep rendering at critical thermal state"),
+                           isOn: Binding(get: { continueWhenHot }, set: { enabled in
+                               if enabled { confirmOverride = true } else { continueWhenHot = false }
+                           }))
+                } header: {
+                    Text(t("热状态保护", "熱狀態保護", "過熱保護", "Thermal protection"))
+                } footer: {
+                    Text(t("默认在严重或临界状态暂停。允许继续仅对本次打开 App 生效。", "預設在嚴重或臨界狀態暫停。允許繼續只在本次開啟 App 有效。", "預設熱到嚴重或臨界就會暫停。繼續跑只會喺今次開 App 生效。", "Rendering pauses at serious or critical by default. The override applies until you quit the app."))
+                }
+
+                Section {
+                    Picker(t("显示语言", "顯示語言", "顯示語言", "Display language"), selection: $language) {
+                        ForEach(DisplayLanguage.allCases) { Text($0.name).tag($0) }
+                    }
+                    NavigationLink(t("编辑 Metal 着色器", "編輯 Metal 著色器", "改 Metal 著色器", "Edit Metal shader")) {
+                        ShaderSourceView(language: language, activeSource: activeShader, apply: applyShader)
+                    }
+                }
+            }
+            .navigationTitle(t("设置", "設定", "設定", "Settings"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(t("完成", "完成", "完成", "Done")) { dismiss() }
+                }
+            }
+            .confirmationDialog(t("允许高温下继续渲染？", "允許在高溫下繼續算繪？", "熱到臨界都照跑？", "Allow rendering at high thermal states?"), isPresented: $confirmOverride, titleVisibility: .visible) {
+                Button(t("允许继续", "允許繼續", "照跑", "Allow rendering"), role: .destructive) { continueWhenHot = true }
+                Button(t("取消", "取消", "取消", "Cancel"), role: .cancel) {}
+            } message: {
+                Text(t("设备可能进一步发热或降频。系统仍可能暂停或关闭设备。", "裝置可能進一步升溫或降頻。系統仍可能暫停運作或關閉裝置。", "部機可能會再熱啲或者降頻，系統仲係可以暫停運作或者熄機。", "The device may heat up further or throttle. The system can still suspend or shut down the device."))
+            }
         }
+    }
+}
+
+private struct ShaderSourceView: View {
+    let language: DisplayLanguage
+    let apply: (String?) async throws -> Void
+    @State private var draft: String
+    @State private var compiling = false
+    @State private var error: String?
+    @State private var applied = false
+    @State private var confirmReset = false
+
+    static let bundledSource = Bundle.main.url(forResource: "Fractal", withExtension: "metal.txt")
+        .flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
+
+    init(language: DisplayLanguage, activeSource: String, apply: @escaping (String?) async throws -> Void) {
+        self.language = language
+        self.apply = apply
+        _draft = State(initialValue: activeSource.isEmpty ? Self.bundledSource : activeSource)
+    }
+
+    var body: some View {
+        let t = language.text
+        VStack(alignment: .leading, spacing: 8) {
+            TextEditor(text: $draft)
+                .font(.system(.footnote, design: .monospaced))
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
+                .disabled(compiling)
+                .accessibilityLabel(t("着色器源码", "著色器原始碼", "著色器原始碼", "Shader source"))
+                .onChange(of: draft) { _, _ in
+                    if !compiling { applied = false; error = nil }
+                }
+            if let error {
+                ScrollView {
+                    Text(error).font(.caption.monospaced()).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: 125)
+                .foregroundStyle(.red)
+            } else if compiling {
+                ProgressView(t("正在编译", "正在編譯", "編譯緊", "Compiling"))
+            } else if applied {
+                Text(t("已应用，下次启动渲染时生效。", "已套用，下次開始算繪時生效。", "套用咗，下次開始跑就會用。", "Applied for the next render run."))
+                    .font(.footnote)
+            }
+            HStack {
+                Button(t("恢复默认", "恢復預設", "還原預設", "Restore default")) { confirmReset = true }
+                    .disabled(compiling)
+                Spacer()
+                Button(t("编译并应用", "編譯並套用", "編譯同套用", "Compile and apply")) { compile(draft) }
+                    .buttonStyle(.borderedProminent)
+                    .disabled(compiling || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        }
+        .padding()
         .navigationTitle(t("Metal 着色器", "Metal 著色器", "Metal 著色器", "Metal shader"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if let source {
-                ShareLink(item: source) {
-                    Label(t("分享源码", "分享原始碼", "分享原始碼", "Share source"), systemImage: "square.and.arrow.up")
-                }
+            ShareLink(item: draft) {
+                Label(t("分享源码", "分享原始碼", "分享原始碼", "Share source"), systemImage: "square.and.arrow.up")
+            }
+        }
+        .confirmationDialog(t("恢复出厂着色器？", "恢復原始著色器？", "還原內置著色器？", "Restore the bundled shader?"), isPresented: $confirmReset) {
+            Button(t("恢复默认", "恢復預設", "還原預設", "Restore default"), role: .destructive) { compile(nil) }
+        }
+    }
+
+    private func compile(_ source: String?) {
+        compiling = true
+        applied = false
+        error = nil
+        Task { @MainActor in
+            defer { compiling = false }
+            do {
+                try await apply(source)
+                if source == nil { draft = Self.bundledSource }
+                applied = true
+            } catch {
+                self.error = error.localizedDescription
             }
         }
     }
