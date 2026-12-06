@@ -58,3 +58,35 @@ jobs:
           name: xcodebuild-log
           path: build.log
           if-no-files-found: ignore
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.event.head_commit.message == 'Release v0.2.0'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: MushroomMetal-unsigned-arm64
+          path: release
+      - name: Publish v0.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          ipa=release/MushroomMetal-0.2.0-unsigned-arm64.ipa
+          mv release/MushroomMetal-unsigned-arm64.ipa "$ipa"
+          python3 - "$ipa" <<'PY'
+          import plistlib
+          import sys
+          import zipfile
+          with zipfile.ZipFile(sys.argv[1]) as package:
+              info = plistlib.loads(package.read("Payload/MushroomMetal.app/Info.plist"))
+              assert info["CFBundleShortVersionString"] == "0.2.0"
+              for region in ("en", "zh-Hans", "zh-Hant", "yue-Hant", "ja", "es", "fr", "de"):
+                  assert f"Payload/MushroomMetal.app/{region}.lproj/InfoPlist.strings" in package.namelist(), region
+          PY
+          gh release create v0.2.0 "$ipa" --target "$GITHUB_SHA" \
+            --title "MushroomMetal 0.2.0" --notes-file RELEASE_NOTES.md --latest

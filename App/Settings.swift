@@ -1,12 +1,28 @@
+// This Source Code Form is subject to the terms of the Mozilla Public
+// License, v. 2.0. If a copy was not distributed with this file, you can
+// obtain one at https://mozilla.org/MPL/2.0/.
+
 import SwiftUI
 import UIKit
 import Combine
 
 enum DisplayLanguage: String, CaseIterable, Identifiable {
     case simplified = "zh-Hans", traditional = "zh-Hant", cantonese = "yue-Hant", english = "en"
+    case japanese = "ja", spanish = "es", french = "fr", german = "de"
 
     var id: String { rawValue }
-    var name: String { text("简体中文", "繁體中文", "廣東話", "English") }
+    var name: String {
+        switch self {
+        case .simplified: "简体中文"
+        case .traditional: "繁體中文"
+        case .cantonese: "廣東話"
+        case .english: "English"
+        case .japanese: "日本語"
+        case .spanish: "Español"
+        case .french: "Français"
+        case .german: "Deutsch"
+        }
+    }
 
     static var initial: DisplayLanguage {
         let tag = Locale.preferredLanguages.first ?? "en"
@@ -14,7 +30,7 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
         if tag.hasPrefix("zh") {
             return ["Hant", "TW", "HK", "MO"].contains(where: { tag.contains($0) }) ? .traditional : .simplified
         }
-        return .english
+        return DisplayLanguage(rawValue: String(tag.prefix(2))) ?? .english
     }
 
     func text(_ simplified: String, _ traditional: String, _ cantonese: String, _ english: String) -> String {
@@ -23,8 +39,244 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
         case .traditional: traditional
         case .cantonese: cantonese
         case .english: english
+        case .japanese, .spanish, .french, .german:
+            Self.translations[self]?[english] ?? english
         }
     }
+
+    func presetCounts(_ preset: LoadPreset) -> String {
+        switch self {
+        case .japanese: "\(preset.iterations) 回 · \(preset.samples) 組"
+        case .spanish: "\(preset.iterations) iter. · \(preset.samples) gr."
+        case .french: "\(preset.iterations) it. · \(preset.samples) gr."
+        case .german: "\(preset.iterations) Iter. · \(preset.samples) Gr."
+        default: text(
+            "\(preset.iterations) 次 · \(preset.samples) 组",
+            "\(preset.iterations) 次 · \(preset.samples) 組",
+            "\(preset.iterations) 次 · \(preset.samples) 組",
+            "\(preset.iterations) it. · \(preset.samples) sets"
+        )
+        }
+    }
+
+    private static let translations: [DisplayLanguage: [String: String]] = [
+        .japanese: [
+            "Low": "低",
+            "Medium": "中",
+            "High": "高",
+            "Device presets": "デバイス別プリセット",
+            "Recommended preset": "推奨プリセット",
+            "Device": "デバイス",
+            "Model": "モデル",
+            "Hardware ID": "ハードウェア ID",
+            "Unknown": "不明",
+            "Unified memory (system-visible)": "ユニファイドメモリ（システム認識分）",
+            "Battery": "バッテリー",
+            "Power state": "電源状態",
+            "On battery": "バッテリー駆動",
+            "Charging": "充電中",
+            "Full": "充電完了",
+            "Keep rendering at critical thermal state": "高温時も描画を続ける",
+            "Thermal protection": "温度保護",
+            "Rendering pauses at serious or critical by default. The override applies until you quit the app.": "通常は熱状態が重大または危機的になると描画を停止します。設定の変更はアプリを終了するまで有効です。",
+            "Display language": "表示言語",
+            "Edit Metal shader": "Metal シェーダーを編集",
+            "Settings": "設定",
+            "Done": "完了",
+            "Allow rendering at high thermal states?": "高温時の描画を許可しますか？",
+            "Allow rendering": "描画を許可",
+            "Cancel": "キャンセル",
+            "The device may heat up further or throttle. The system can still suspend or shut down the device.": "デバイスの温度がさらに上がり、性能が制限される場合があります。システムが動作を中断または停止することもあります。",
+            "Shader source": "シェーダーのソース",
+            "Compiling": "コンパイル中",
+            "Applied for the next render run.": "次回の描画から適用されます。",
+            "Restore default": "既定に戻す",
+            "Compile and apply": "コンパイルして適用",
+            "Metal shader": "Metal シェーダー",
+            "Share source": "ソースを共有",
+            "Restore the bundled shader?": "標準シェーダーに戻しますか？",
+            "Toxic Mushroom Test": "毒キノコテスト",
+            "GPU fractal preview": "GPU フラクタルプレビュー",
+            "GPU frame": "GPU 時間",
+            "Thermal": "熱状態",
+            "Fractal iterations i": "フラクタル反復回数 i",
+            "Difference sample sets": "差分サンプル組数",
+            "Stop rendering": "描画を停止",
+            "Start rendering": "描画を開始",
+            "Export run CSV": "CSV を書き出す",
+            " number entry": " の数値入力",
+            "Metal setup failed": "Metal の初期化に失敗",
+            "GPU stopped": "GPU 停止",
+            "Could not write CSV.": "CSV を書き込めませんでした。",
+            "Paused due to heat. Resume manually after cooling.": "高温のため停止しました。冷却後に手動で再開してください。",
+            "Normal": "正常",
+            "Elevated": "上昇",
+            "Serious": "重大",
+            "Critical": "危機的",
+        ],
+        .spanish: [
+            "Low": "Baja",
+            "Medium": "Media",
+            "High": "Alta",
+            "Device presets": "Perfiles del dispositivo",
+            "Recommended preset": "Perfil recomendado",
+            "Device": "Dispositivo",
+            "Model": "Modelo",
+            "Hardware ID": "ID de hardware",
+            "Unknown": "Desconocido",
+            "Unified memory (system-visible)": "Memoria unificada (visible para el sistema)",
+            "Battery": "Batería",
+            "Power state": "Estado de alimentación",
+            "On battery": "Con batería",
+            "Charging": "Cargando",
+            "Full": "Carga completa",
+            "Keep rendering at critical thermal state": "Seguir renderizando con temperatura crítica",
+            "Thermal protection": "Protección térmica",
+            "Rendering pauses at serious or critical by default. The override applies until you quit the app.": "El renderizado se detiene en estado térmico grave o crítico. La excepción dura hasta que cierres la app.",
+            "Display language": "Idioma de la interfaz",
+            "Edit Metal shader": "Editar el shader de Metal",
+            "Settings": "Ajustes",
+            "Done": "OK",
+            "Allow rendering at high thermal states?": "¿Permitir el renderizado a alta temperatura?",
+            "Allow rendering": "Permitir renderizado",
+            "Cancel": "Cancelar",
+            "The device may heat up further or throttle. The system can still suspend or shut down the device.": "El dispositivo puede calentarse más o reducir su rendimiento. El sistema aún puede suspenderlo o apagarlo.",
+            "Shader source": "Código del shader",
+            "Compiling": "Compilando",
+            "Applied for the next render run.": "Se aplicará en la próxima prueba.",
+            "Restore default": "Restablecer",
+            "Compile and apply": "Compilar y aplicar",
+            "Metal shader": "Shader de Metal",
+            "Share source": "Compartir código",
+            "Restore the bundled shader?": "¿Restaurar el shader incluido?",
+            "Toxic Mushroom Test": "Test de hongo tóxico",
+            "GPU fractal preview": "Vista previa del fractal",
+            "GPU frame": "Tiempo de GPU",
+            "Thermal": "Estado térmico",
+            "Fractal iterations i": "Iteraciones del fractal i",
+            "Difference sample sets": "Grupos de diferencias",
+            "Stop rendering": "Detener renderizado",
+            "Start rendering": "Iniciar renderizado",
+            "Export run CSV": "Exportar CSV",
+            " number entry": " (entrada numérica)",
+            "Metal setup failed": "Error al inicializar Metal",
+            "GPU stopped": "GPU detenida",
+            "Could not write CSV.": "No se pudo escribir el CSV.",
+            "Paused due to heat. Resume manually after cooling.": "Prueba detenida por calor. Reanúdala cuando el dispositivo se enfríe.",
+            "Normal": "Normal",
+            "Elevated": "Elevado",
+            "Serious": "Grave",
+            "Critical": "Crítico",
+        ],
+        .french: [
+            "Low": "Faible",
+            "Medium": "Moyenne",
+            "High": "Élevée",
+            "Device presets": "Préréglages de l’appareil",
+            "Recommended preset": "Préréglage recommandé",
+            "Device": "Appareil",
+            "Model": "Modèle",
+            "Hardware ID": "ID matériel",
+            "Unknown": "Inconnu",
+            "Unified memory (system-visible)": "Mémoire unifiée (visible par le système)",
+            "Battery": "Batterie",
+            "Power state": "État de l’alimentation",
+            "On battery": "Sur batterie",
+            "Charging": "En charge",
+            "Full": "Charge complète",
+            "Keep rendering at critical thermal state": "Continuer le rendu en état thermique critique",
+            "Thermal protection": "Protection thermique",
+            "Rendering pauses at serious or critical by default. The override applies until you quit the app.": "Le rendu s’arrête en état thermique grave ou critique. La dérogation prend fin à la fermeture de l’app.",
+            "Display language": "Langue de l’interface",
+            "Edit Metal shader": "Modifier le shader Metal",
+            "Settings": "Réglages",
+            "Done": "Terminé",
+            "Allow rendering at high thermal states?": "Autoriser le rendu à haute température ?",
+            "Allow rendering": "Autoriser le rendu",
+            "Cancel": "Annuler",
+            "The device may heat up further or throttle. The system can still suspend or shut down the device.": "L’appareil peut chauffer davantage ou réduire ses performances. Le système peut encore le suspendre ou l’éteindre.",
+            "Shader source": "Code source du shader",
+            "Compiling": "Compilation en cours",
+            "Applied for the next render run.": "S’appliquera au prochain rendu.",
+            "Restore default": "Rétablir par défaut",
+            "Compile and apply": "Compiler et appliquer",
+            "Metal shader": "Shader Metal",
+            "Share source": "Partager le code",
+            "Restore the bundled shader?": "Rétablir le shader intégré ?",
+            "Toxic Mushroom Test": "Test du champignon toxique",
+            "GPU fractal preview": "Aperçu de la fractale GPU",
+            "GPU frame": "Temps GPU",
+            "Thermal": "État thermique",
+            "Fractal iterations i": "Itérations fractales i",
+            "Difference sample sets": "Groupes de différences",
+            "Stop rendering": "Arrêter le rendu",
+            "Start rendering": "Lancer le rendu",
+            "Export run CSV": "Exporter le CSV",
+            " number entry": " (saisie numérique)",
+            "Metal setup failed": "Échec de l’initialisation de Metal",
+            "GPU stopped": "GPU arrêté",
+            "Could not write CSV.": "Impossible d’écrire le CSV.",
+            "Paused due to heat. Resume manually after cooling.": "Rendu arrêté à cause de la chaleur. Relancez-le après refroidissement.",
+            "Normal": "Normal",
+            "Elevated": "Élevé",
+            "Serious": "Grave",
+            "Critical": "Critique",
+        ],
+        .german: [
+            "Low": "Niedrig",
+            "Medium": "Mittel",
+            "High": "Hoch",
+            "Device presets": "Geräteprofile",
+            "Recommended preset": "Empfohlenes Profil",
+            "Device": "Gerät",
+            "Model": "Modell",
+            "Hardware ID": "Hardware-ID",
+            "Unknown": "Unbekannt",
+            "Unified memory (system-visible)": "Gemeinsamer Speicher (für das System sichtbar)",
+            "Battery": "Akku",
+            "Power state": "Stromversorgung",
+            "On battery": "Akkubetrieb",
+            "Charging": "Wird geladen",
+            "Full": "Vollständig geladen",
+            "Keep rendering at critical thermal state": "Bei kritischem Wärmezustand weiter rendern",
+            "Thermal protection": "Wärmeschutz",
+            "Rendering pauses at serious or critical by default. The override applies until you quit the app.": "Bei ernstem oder kritischem Wärmezustand stoppt das Rendering. Die Ausnahme gilt bis zum Beenden der App.",
+            "Display language": "Anzeigesprache",
+            "Edit Metal shader": "Metal-Shader bearbeiten",
+            "Settings": "Einstellungen",
+            "Done": "Fertig",
+            "Allow rendering at high thermal states?": "Rendering bei hoher Temperatur zulassen?",
+            "Allow rendering": "Rendering zulassen",
+            "Cancel": "Abbrechen",
+            "The device may heat up further or throttle. The system can still suspend or shut down the device.": "Das Gerät kann sich weiter erwärmen oder seine Leistung drosseln. Das System kann es weiterhin anhalten oder abschalten.",
+            "Shader source": "Shader-Quellcode",
+            "Compiling": "Kompilierung läuft",
+            "Applied for the next render run.": "Gilt ab dem nächsten Lauf.",
+            "Restore default": "Standard wiederherstellen",
+            "Compile and apply": "Kompilieren und anwenden",
+            "Metal shader": "Metal-Shader",
+            "Share source": "Quellcode teilen",
+            "Restore the bundled shader?": "Mitgelieferten Shader wiederherstellen?",
+            "Toxic Mushroom Test": "Giftpilz-Test",
+            "GPU fractal preview": "GPU-Fraktalvorschau",
+            "GPU frame": "GPU-Zeit",
+            "Thermal": "Wärmezustand",
+            "Fractal iterations i": "Fraktaliterationen i",
+            "Difference sample sets": "Differenzgruppen",
+            "Stop rendering": "Rendering stoppen",
+            "Start rendering": "Rendering starten",
+            "Export run CSV": "CSV exportieren",
+            " number entry": " (Zahleneingabe)",
+            "Metal setup failed": "Metal-Initialisierung fehlgeschlagen",
+            "GPU stopped": "GPU angehalten",
+            "Could not write CSV.": "CSV konnte nicht geschrieben werden.",
+            "Paused due to heat. Resume manually after cooling.": "Wegen hoher Temperatur angehalten. Nach dem Abkühlen manuell neu starten.",
+            "Normal": "Normal",
+            "Elevated": "Erhöht",
+            "Serious": "Ernst",
+            "Critical": "Kritisch",
+        ],
+    ]
 }
 
 struct LoadPreset {
@@ -152,12 +404,7 @@ struct PresetButtons: View {
                     let preset = hardware.presets[index]
                     let selected = preset.iterations == iterations && preset.samples == samples
                     let shape = RoundedRectangle(cornerRadius: 15)
-                    let counts = t(
-                        "\(preset.iterations) 次 · \(preset.samples) 组",
-                        "\(preset.iterations) 次 · \(preset.samples) 組",
-                        "\(preset.iterations) 次 · \(preset.samples) 組",
-                        "\(preset.iterations) it. · \(preset.samples) sets"
-                    )
+                    let counts = language.presetCounts(preset)
                     Button {
                         apply(preset)
                     } label: {
