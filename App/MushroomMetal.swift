@@ -6,6 +6,7 @@ import SwiftUI
 import MetalKit
 import QuartzCore
 import UIKit
+import Combine
 
 @main
 struct MushroomMetalApp: App {
@@ -18,6 +19,19 @@ struct BenchmarkView: View {
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var renderer = Renderer()
     @AppStorage("displayLanguage") private var language = DisplayLanguage.initial
+    @AppStorage("christmasSkinEnabled") private var christmasSkinEnabled = true
+    @AppStorage("christmasAppearance") private var christmasAppearance = ChristmasAppearance.light
+    @State private var christmasSeason = ChristmasAppearance.isInSeason()
+    private let seasonClock = Timer.publish(every: 30, on: .main, in: .common).autoconnect()
+
+    private var christmasSkin: ChristmasAppearance? {
+        christmasSkinEnabled && christmasSeason ? christmasAppearance : nil
+    }
+
+    private var panelColor: Color {
+        christmasSkin?.panel ?? Color(uiColor: .secondarySystemGroupedBackground)
+    }
+
     @State private var settingsOpen = false
     @State private var hardware = HardwareProfile()
 
@@ -42,23 +56,54 @@ struct BenchmarkView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .background {
+            if let christmasSkin {
+                ChristmasBackdrop(appearance: christmasSkin)
+            } else {
+                Color(uiColor: .systemGroupedBackground).ignoresSafeArea()
+            }
+        }
+        .tint(christmasSkin?.accent ?? .accentColor)
         .environment(\.locale, Locale(identifier: language.rawValue))
         .sheet(isPresented: $settingsOpen) {
             BenchmarkSettings(language: $language,
                               continueWhenHot: $renderer.continueWhenHot,
+                              christmasSkinEnabled: $christmasSkinEnabled,
+                              christmasAppearance: $christmasAppearance,
                               activeShader: renderer.activeShader,
                               applyShader: renderer.applyShader)
         }
+        .preferredColorScheme(christmasSkin?.colorScheme)
         .onChange(of: scenePhase, initial: true) { _, phase in
             renderer.setActive(phase == .active)
+            if phase == .active { refreshChristmasSeason() }
+        }
+        .onReceive(seasonClock) { _ in
+            if scenePhase == .active { refreshChristmasSeason() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            refreshChristmasSeason()
         }
     }
 
+    private func refreshChristmasSeason() {
+        christmasSeason = ChristmasAppearance.isInSeason()
+    }
+
     private var header: some View {
-        HStack {
+        HStack(spacing: 10) {
+            if let christmasSkin {
+                Image(systemName: "snowflake")
+                    .font(.system(size: 23, weight: .semibold))
+                    .foregroundStyle(christmasSkin.accent)
+                    .frame(width: 42, height: 42)
+                    .background(christmasSkin.accent.opacity(0.13), in: Circle())
+                    .accessibilityHidden(true)
+            }
             Text(language.text("毒蘑菇测试", "毒蘑菇測試", "毒蘑菇測試", "Toxic Mushroom Test"))
                 .font(.title2.weight(.heavy))
+                .minimumScaleFactor(0.73)
+                .lineLimit(1)
                 .accessibilityAddTraits(.isHeader)
             Spacer()
             Button { settingsOpen = true } label: {
@@ -66,7 +111,7 @@ struct BenchmarkView: View {
                     .labelStyle(.iconOnly)
                     .font(.system(size: 18, weight: .semibold))
                     .frame(width: 44, height: 44)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 13))
+                    .background(panelColor, in: RoundedRectangle(cornerRadius: 13))
             }
             .buttonStyle(.plain)
         }
@@ -78,7 +123,21 @@ struct BenchmarkView: View {
             .frame(height: height)
             .background(.black)
             .clipShape(RoundedRectangle(cornerRadius: 20))
-            .overlay { RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.12)) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(christmasSkin?.trim ?? .white.opacity(0.12),
+                                  lineWidth: christmasSkin == nil ? 1 : 2)
+                    .allowsHitTesting(false)
+            }
+            .overlay(alignment: .topTrailing) {
+                if let christmasSkin {
+                    Image(systemName: "snowflake")
+                        .foregroundStyle(.white, christmasSkin.trim)
+                        .padding(10)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                }
+            }
             .accessibilityLabel(language.text("GPU 分形渲染画面", "GPU 碎形算繪畫面", "GPU 分形畫面", "GPU fractal preview"))
     }
 
@@ -95,7 +154,7 @@ struct BenchmarkView: View {
                 LoadField(label: t("差分采样组数", "差分取樣組數", "差分取樣組數", "Difference sample sets"), language: language, value: $renderer.samples, range: 1...128, sliderMaximum: 4)
             }
             .padding(13)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+            .background(panelColor, in: RoundedRectangle(cornerRadius: 16))
             Button {
                 if renderer.running { renderer.stop() } else { renderer.start() }
             } label: {
@@ -107,7 +166,7 @@ struct BenchmarkView: View {
             }
             .buttonStyle(.borderedProminent)
             .buttonBorderShape(.roundedRectangle(radius: 13))
-            .tint(renderer.running ? .red : .accentColor)
+            .tint(renderer.running ? .red : (christmasSkin?.accent ?? .accentColor))
             .disabled(!renderer.running && !renderer.canStart)
             PresetButtons(language: language, hardware: hardware,
                           iterations: renderer.iterations, samples: renderer.samples) { preset in
@@ -137,8 +196,31 @@ struct BenchmarkView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 10)
         .padding(.vertical, 11)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 13))
+        .background(panelColor, in: RoundedRectangle(cornerRadius: 13))
         .accessibilityElement(children: .combine)
+    }
+}
+
+private struct ChristmasBackdrop: View {
+    let appearance: ChristmasAppearance
+
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: appearance.background, startPoint: .topLeading, endPoint: .bottomTrailing)
+            Canvas { context, size in
+                for index in 0..<42 {
+                    let x = size.width * CGFloat((index * 53 + 11) % 107) / 107
+                    let y = size.height * CGFloat((index * 73 + 19) % 113) / 113
+                    let diameter = CGFloat(index % 4 + 2)
+                    let dot = Path(ellipseIn: CGRect(x: x, y: y, width: diameter, height: diameter))
+                    let color = index.isMultiple(of: 5) ? appearance.trim : appearance.accent
+                    context.fill(dot, with: .color(color.opacity(0.24)))
+                }
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 

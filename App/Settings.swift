@@ -61,6 +61,11 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
 
     private static let translations: [DisplayLanguage: [String: String]] = [
         .japanese: [
+            "Christmas skin": "クリスマステーマ",
+            "Christmas appearance": "クリスマスの外観",
+            "Light": "ライト",
+            "Dark": "ダーク",
+            "Active from December 1 until January 3 at midnight, local time.": "端末の現地時刻で12月1日から1月3日午前0時まで有効です。",
             "Low": "低",
             "Medium": "中",
             "High": "高",
@@ -115,6 +120,11 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
             "Critical": "危機的",
         ],
         .spanish: [
+            "Christmas skin": "Tema navideño",
+            "Christmas appearance": "Aspecto navideño",
+            "Light": "Claro",
+            "Dark": "Oscuro",
+            "Active from December 1 until January 3 at midnight, local time.": "Se activa el 1 de diciembre y termina el 3 de enero a las 00:00, hora local.",
             "Low": "Baja",
             "Medium": "Media",
             "High": "Alta",
@@ -169,6 +179,11 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
             "Critical": "Crítico",
         ],
         .french: [
+            "Christmas skin": "Thème de Noël",
+            "Christmas appearance": "Apparence de Noël",
+            "Light": "Clair",
+            "Dark": "Sombre",
+            "Active from December 1 until January 3 at midnight, local time.": "S’active le 1er décembre et se termine le 3 janvier à minuit, heure locale.",
             "Low": "Faible",
             "Medium": "Moyenne",
             "High": "Élevée",
@@ -223,6 +238,11 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
             "Critical": "Critique",
         ],
         .german: [
+            "Christmas skin": "Weihnachtsdesign",
+            "Christmas appearance": "Weihnachtsdarstellung",
+            "Light": "Hell",
+            "Dark": "Dunkel",
+            "Active from December 1 until January 3 at midnight, local time.": "Aktiv vom 1. Dezember bis zum 3. Januar um 00:00 Uhr Ortszeit.",
             "Low": "Niedrig",
             "Medium": "Mittel",
             "High": "Hoch",
@@ -500,10 +520,52 @@ struct DevicePanels: View {
     }
 }
 
+enum ChristmasAppearance: String, CaseIterable, Identifiable {
+    case light, dark
+
+    var id: String { rawValue }
+    var colorScheme: ColorScheme { self == .light ? .light : .dark }
+    var accent: Color {
+        self == .light ? Color(red: 0.10, green: 0.34, blue: 0.26) : Color(red: 0.52, green: 0.84, blue: 0.68)
+    }
+    var trim: Color {
+        self == .light ? Color(red: 0.72, green: 0.37, blue: 0.17) : Color(red: 0.95, green: 0.73, blue: 0.39)
+    }
+    var panel: Color {
+        self == .light ? Color(red: 1, green: 0.99, blue: 0.96) : Color(red: 0.09, green: 0.17, blue: 0.15)
+    }
+    var background: [Color] {
+        switch self {
+        case .light:
+            [Color(red: 0.89, green: 0.95, blue: 0.91), Color(red: 0.99, green: 0.91, blue: 0.87)]
+        case .dark:
+            [Color(red: 0.05, green: 0.17, blue: 0.14), Color(red: 0.15, green: 0.05, blue: 0.09)]
+        }
+    }
+
+    static func isInSeason(at date: Date = .now, timeZone: TimeZone = .autoupdatingCurrent) -> Bool {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let month = calendar.component(.month, from: date)
+        let day = calendar.component(.day, from: date)
+        return month == 12 || (month == 1 && day < 3)
+    }
+
+    func title(_ language: DisplayLanguage) -> String {
+        let t = language.text
+        switch self {
+        case .light: t("浅色", "淺色", "淺色", "Light")
+        case .dark: t("深色", "深色", "深色", "Dark")
+        }
+    }
+}
+
 struct BenchmarkSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var language: DisplayLanguage
     @Binding var continueWhenHot: Bool
+    @Binding var christmasSkinEnabled: Bool
+    @Binding var christmasAppearance: ChristmasAppearance
     let activeShader: String
     let applyShader: (String?) async throws -> Void
 
@@ -513,6 +575,18 @@ struct BenchmarkSettings: View {
         let t = language.text
         NavigationStack {
             Form {
+                Section {
+                    Toggle(t("圣诞皮肤", "聖誕佈景", "聖誕皮膚", "Christmas skin"), isOn: $christmasSkinEnabled)
+                    Picker(t("圣诞外观", "聖誕外觀", "聖誕外觀", "Christmas appearance"), selection: $christmasAppearance) {
+                        ForEach(ChristmasAppearance.allCases) { appearance in
+                            Text(appearance.title(language)).tag(appearance)
+                        }
+                    }
+                    .disabled(!christmasSkinEnabled)
+                } footer: {
+                    Text(t("按本地时间，12 月 1 日启用，次年 1 月 3 日零点结束。", "依本地時間，12 月 1 日啟用，翌年 1 月 3 日零時結束。", "按本地時間，12 月 1 號開始，出年 1 月 3 號零點結束。", "Active from December 1 until January 3 at midnight, local time."))
+                }
+
                 Section {
                     Toggle(t("临界热状态时继续渲染", "臨界熱狀態時繼續算繪", "熱到臨界都繼續跑", "Keep rendering at critical thermal state"),
                            isOn: Binding(get: { continueWhenHot }, set: { enabled in
