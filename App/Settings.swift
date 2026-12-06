@@ -553,7 +553,7 @@ enum ChristmasAppearance: String, CaseIterable, Identifiable {
 
     func title(_ language: DisplayLanguage) -> String {
         let t = language.text
-        switch self {
+        return switch self {
         case .light: t("浅色", "淺色", "淺色", "Light")
         case .dark: t("深色", "深色", "深色", "Dark")
         }
