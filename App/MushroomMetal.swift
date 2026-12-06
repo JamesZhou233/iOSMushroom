@@ -68,6 +68,7 @@ struct BenchmarkView: View {
         .sheet(isPresented: $settingsOpen) {
             BenchmarkSettings(language: $language,
                               continueWhenHot: $renderer.continueWhenHot,
+                              showChristmasSettings: christmasSeason,
                               christmasSkinEnabled: $christmasSkinEnabled,
                               christmasAppearance: $christmasAppearance,
                               activeShader: renderer.activeShader,

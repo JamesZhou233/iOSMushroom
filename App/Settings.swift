@@ -564,6 +564,7 @@ struct BenchmarkSettings: View {
     @Environment(\.dismiss) private var dismiss
     @Binding var language: DisplayLanguage
     @Binding var continueWhenHot: Bool
+    let showChristmasSettings: Bool
     @Binding var christmasSkinEnabled: Bool
     @Binding var christmasAppearance: ChristmasAppearance
     let activeShader: String
@@ -575,16 +576,18 @@ struct BenchmarkSettings: View {
         let t = language.text
         NavigationStack {
             Form {
-                Section {
-                    Toggle(t("圣诞皮肤", "聖誕佈景", "聖誕皮膚", "Christmas skin"), isOn: $christmasSkinEnabled)
-                    Picker(t("圣诞外观", "聖誕外觀", "聖誕外觀", "Christmas appearance"), selection: $christmasAppearance) {
-                        ForEach(ChristmasAppearance.allCases) { appearance in
-                            Text(appearance.title(language)).tag(appearance)
+                if showChristmasSettings {
+                    Section {
+                        Toggle(t("圣诞皮肤", "聖誕佈景", "聖誕皮膚", "Christmas skin"), isOn: $christmasSkinEnabled)
+                        Picker(t("圣诞外观", "聖誕外觀", "聖誕外觀", "Christmas appearance"), selection: $christmasAppearance) {
+                            ForEach(ChristmasAppearance.allCases) { appearance in
+                                Text(appearance.title(language)).tag(appearance)
+                            }
                         }
+                        .disabled(!christmasSkinEnabled)
+                    } footer: {
+                        Text(t("按本地时间，12 月 1 日启用，次年 1 月 3 日零点结束。", "依本地時間，12 月 1 日啟用，翌年 1 月 3 日零時結束。", "按本地時間，12 月 1 號開始，出年 1 月 3 號零點結束。", "Active from December 1 until January 3 at midnight, local time."))
                     }
-                    .disabled(!christmasSkinEnabled)
-                } footer: {
-                    Text(t("按本地时间，12 月 1 日启用，次年 1 月 3 日零点结束。", "依本地時間，12 月 1 日啟用，翌年 1 月 3 日零時結束。", "按本地時間，12 月 1 號開始，出年 1 月 3 號零點結束。", "Active from December 1 until January 3 at midnight, local time."))
                 }
 
                 Section {
