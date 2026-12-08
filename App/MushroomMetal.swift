@@ -546,7 +546,7 @@ private final class Renderer: NSObject, ObservableObject, MTKViewDelegate {
             csvDate.string(from: Date()), number(now - startTime), number(frameRate),
             number(csvFrames > 0 ? frameIntervalMS : nil),
             number(csvFrames > 0 ? lastGPUFrameMS : nil), heat,
-            (0...1).contains(battery) ? String(Int((Double(battery) * 100).rounded())) : "",
+            battery >= 0 ? number(Double(battery) * 100) : "",
             String(iterations), String(samples), String(csvFrames), csvEvent
         ]
         do {

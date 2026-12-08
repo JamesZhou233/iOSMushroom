@@ -3,7 +3,6 @@
 // obtain one at https://mozilla.org/MPL/2.0/.
 
 import SwiftUI
-import UniformTypeIdentifiers
 import UIKit
 import Combine
 
@@ -77,13 +76,6 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
             "Hardware ID": "ハードウェア ID",
             "Unknown": "不明",
             "Unified memory (system-visible)": "ユニファイドメモリ（システム認識分）",
-            "Battery (system API)": "バッテリー（システムAPI）",
-            "Compare battery reading": "バッテリー残量を比較",
-            "Status bar": "ステータスバー",
-            "External diagnostic": "外部診断",
-            "Enter a reading from 0 to 100%.": "0〜100%の値を入力してください。",
-            "Remove reference": "参照値を削除",
-            "Reference is a snapshot, not a live reading.": "参照値は記録時点の値です。",
             "Battery": "バッテリー",
             "Power state": "電源状態",
             "On battery": "バッテリー駆動",
@@ -143,13 +135,6 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
             "Hardware ID": "ID de hardware",
             "Unknown": "Desconocido",
             "Unified memory (system-visible)": "Memoria unificada (visible para el sistema)",
-            "Battery (system API)": "Batería (API del sistema)",
-            "Compare battery reading": "Comparar nivel de batería",
-            "Status bar": "Barra de estado",
-            "External diagnostic": "Diagnóstico externo",
-            "Enter a reading from 0 to 100%.": "Introduce un valor entre 0 y 100 %.",
-            "Remove reference": "Borrar referencia",
-            "Reference is a snapshot, not a live reading.": "La referencia es una lectura puntual, no en directo.",
             "Battery": "Batería",
             "Power state": "Estado de alimentación",
             "On battery": "Con batería",
@@ -209,13 +194,6 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
             "Hardware ID": "ID matériel",
             "Unknown": "Inconnu",
             "Unified memory (system-visible)": "Mémoire unifiée (visible par le système)",
-            "Battery (system API)": "Batterie (API système)",
-            "Compare battery reading": "Comparer le niveau de batterie",
-            "Status bar": "Barre d’état",
-            "External diagnostic": "Diagnostic externe",
-            "Enter a reading from 0 to 100%.": "Saisissez une valeur entre 0 et 100 %.",
-            "Remove reference": "Effacer la référence",
-            "Reference is a snapshot, not a live reading.": "La référence est un relevé ponctuel, pas une valeur en direct.",
             "Battery": "Batterie",
             "Power state": "État de l’alimentation",
             "On battery": "Sur batterie",
@@ -275,13 +253,6 @@ enum DisplayLanguage: String, CaseIterable, Identifiable {
             "Hardware ID": "Hardware-ID",
             "Unknown": "Unbekannt",
             "Unified memory (system-visible)": "Gemeinsamer Speicher (für das System sichtbar)",
-            "Battery (system API)": "Akku (System-API)",
-            "Compare battery reading": "Akkustand vergleichen",
-            "Status bar": "Statusleiste",
-            "External diagnostic": "Externe Diagnose",
-            "Enter a reading from 0 to 100%.": "Wert zwischen 0 und 100 % eingeben.",
-            "Remove reference": "Vergleichswert entfernen",
-            "Reference is a snapshot, not a live reading.": "Der Vergleichswert ist eine Momentaufnahme, kein Live-Wert.",
             "Battery": "Akku",
             "Power state": "Stromversorgung",
             "On battery": "Akkubetrieb",
@@ -498,36 +469,8 @@ struct DevicePanels: View {
 
     @State private var batteryLevel: Float = -1
     @State private var batteryState: UIDevice.BatteryState = .unknown
-    @State private var editingSource: BatteryReferenceSource?
-    @State private var showReferenceEditor = false
-    @State private var referenceInput = ""
-    @State private var reference: BatteryReference?
-    @State private var importingReference = false
-    @State private var importFailed = false
-
-    private enum BatteryReferenceSource {
-        case statusBar, externalDiagnostic
-
-        func label(_ language: DisplayLanguage) -> String {
-            switch self {
-            case .statusBar: return language.text("状态栏", "狀態列", "狀態列", "Status bar")
-            case .externalDiagnostic: return language.text("外部诊断", "外部診斷", "外部診斷", "External diagnostic")
-            }
-        }
-    }
-
-    private struct BatteryReference {
-        let source: BatteryReferenceSource
-        let percent: Int
-        let capturedAt: Date
-    }
     @Environment(\.scenePhase) private var scenePhase
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
-
-    private struct DiagnosticReading: Decodable {
-        let percent: Int
-        let capturedAt: Date
-    }
 
     var body: some View {
         let t = language.text
@@ -539,23 +482,9 @@ struct DevicePanels: View {
                 LabeledContent("CPU / SoC", value: hardware.chip.map { "Apple " + $0 } ?? t("未知", "未知", "未能識別", "Unknown"))
                 LabeledContent(t("统一内存（系统可见）", "統一記憶體（系統可見）", "統一記憶體（系統可見）", "Unified memory (system-visible)"),
                                value: hardware.memory.map { $0.formatted(.number.precision(.fractionLength(1))) + " GiB" } ?? "—")
-                LabeledContent(t("电量（系统 API）", "電量（系統 API）", "電量（系統 API）", "Battery (system API)"),
+                LabeledContent(t("电量", "電量", "電量", "Battery"),
                                value: batteryLevel >= 0 ? Double(batteryLevel).formatted(.percent.precision(.fractionLength(0))) : "—")
-                LabeledContent(t("供电状态", "供電狀態", "供電狀態", "Power state"), value: powerState)
-                if let reference {
-                    LabeledContent(reference.source.label(language), value: "\(reference.percent)% · \(reference.capturedAt.formatted(date: .abbreviated, time: .standard))")
-                    Text(t("对照值是当时的读数，不会实时更新。", "對照值是當時的讀數，不會即時更新。", "對照值係當時嘅讀數，唔會即時更新。", "Reference is a snapshot, not a live reading."))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                Menu(t("对照电量", "對照電量", "對照電量", "Compare battery reading")) {
-                    Button(BatteryReferenceSource.statusBar.label(language)) { beginReference(.statusBar) }
-                    Button(BatteryReferenceSource.externalDiagnostic.label(language)) { beginReference(.externalDiagnostic) }
-                    Button(t("导入诊断 JSON", "匯入診斷 JSON", "匯入診斷 JSON", "Import diagnostic JSON")) { importingReference = true }
-                    if reference != nil {
-                        Button(t("清除对照值", "清除對照值", "清除對照值", "Remove reference"), role: .destructive) { reference = nil }
-                    }
-                }
+            LabeledContent(t("供电状态", "供電狀態", "供電狀態", "Power state"), value: powerState)
                 }
                     .font(.subheadline)
         }
@@ -573,58 +502,6 @@ struct DevicePanels: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in refreshBattery() }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in refreshBattery() }
-        .fileImporter(isPresented: $importingReference, allowedContentTypes: [.json]) { result in
-            switch result {
-            case .success(let url): importReference(from: url)
-            case .failure: importFailed = true
-            }
-        }
-        .alert(t("无法读取电量记录", "無法讀取電量記錄", "讀唔到電量記錄", "Couldn’t read battery sample"), isPresented: $importFailed) {
-            Button("OK", role: .cancel) {}
-        }
-        .alert(editingSource?.label(language) ?? "", isPresented: $showReferenceEditor) {
-            TextField("0–100", text: $referenceInput)
-                .keyboardType(.numberPad)
-            Button(t("取消", "取消", "取消", "Cancel"), role: .cancel) {}
-            Button(t("保存", "儲存", "儲存", "Save")) {
-                if let editingSource, let percent = parsedReference {
-                    reference = BatteryReference(source: editingSource, percent: percent, capturedAt: Date())
-                }
-            }
-            .disabled(parsedReference == nil)
-        } message: {
-            Text(t("请输入 0 到 100 的电量百分比。", "請輸入 0 至 100 的電量百分比。", "請輸入 0 至 100 嘅電量百分比。", "Enter a reading from 0 to 100%."))
-        }
-    }
-
-    private func importReference(from url: URL) {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        do {
-            let file = try FileHandle(forReadingFrom: url)
-            defer { try? file.close() }
-            let data = try file.read(upToCount: 4097) ?? Data()
-            guard data.count <= 4096 else { importFailed = true; return }
-            let decoder = JSONDecoder()
-            decoder.dateDecodingStrategy = .iso8601
-            let sample = try decoder.decode(DiagnosticReading.self, from: data)
-            guard (0...100).contains(sample.percent) else { importFailed = true; return }
-            reference = BatteryReference(source: .externalDiagnostic, percent: sample.percent, capturedAt: sample.capturedAt)
-        } catch {
-            importFailed = true
-        }
-    }
-
-    private var parsedReference: Int? {
-        let input = referenceInput.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "%")))
-        guard let value = Int(input), (0...100).contains(value) else { return nil }
-        return value
-    }
-
-    private func beginReference(_ source: BatteryReferenceSource) {
-        editingSource = source
-        referenceInput = reference.flatMap { $0.source == source ? String($0.percent) : nil } ?? ""
-        showReferenceEditor = true
     }
 
     private var powerState: String {
